@@ -30,6 +30,7 @@
     box-shadow: 0 1px 3px rgba(0,0,0,.08); }
   .status { display: flex; gap: 8px; flex-wrap: wrap; font-size: 15px; color: var(--muted); margin-bottom: 10px; }
   .status span { background: var(--card); border-radius: 99px; padding: 4px 10px; }
+  .status button.fronta { border-color: var(--orange); color: var(--orange); background: var(--orange-bg); }
   .status button { font-size: 15px; padding: 4px 12px; border-radius: 99px; border: 1px solid var(--brand);
     background: var(--card); color: var(--brand); font-weight: 600; }
   label.big { display: block; font-size: 16px; color: var(--muted); margin-bottom: 6px; }
@@ -122,7 +123,7 @@
   <div class="status">
     <span id="stTiskarna">🖨️ –</span>
     <button id="btnPripojit" hidden>Připojit tiskárnu</button>
-    <span id="stFronta" hidden></span>
+    <button id="stFronta" class="fronta" hidden></button>
   </div>
 
   <div id="vysledek"></div>
@@ -272,7 +273,7 @@
 <script src="eet.js"></script>
 <script>
 'use strict';
-const VERZE = '0.3.2 (prototyp – mazání testovacích dat)';
+const VERZE = '0.3.3 (prototyp – ruční odeslání fronty)';
 
 /* =================== Úložiště (IndexedDB) =================== */
 const db = {
@@ -416,13 +417,36 @@ async function odeslatJednu(rec) {
 }
 
 /** Zkusí znovu odeslat vše, co čeká (dočasné chyby / bez spojení). */
-async function odeslatFrontu(vcetneChyb = false) {
+/** Ruční pokus o odeslání (tlačítko). Ukáže výsledek uživateli. */
+async function odeslatRucne(ids) {
+  if (!cert) { alert('Pokladna nemá certifikát.'); return; }
+  if (odesilani) { alert('Odesílání už právě probíhá, chvilku počkejte.'); return; }
+  const fr = $('stFronta');
+  fr.disabled = true;
+  fr.textContent = '⏳ Odesílám…';
+  try {
+    await odeslatFrontu(false, ids);
+  } finally {
+    fr.disabled = false;
+  }
+  const zbyva = (await db.all()).filter((t) => t.stav === 'ceka' && (!ids || ids.includes(t.id)));
+  if (!zbyva.length) {
+    vysledekHtml('ok', '✅ Všechno odesláno', 'Čekající platby se podařilo odeslat.');
+  } else {
+    vysledekHtml('wait', `⏳ Stále neodesláno: ${platebTxt(zbyva.length)}`,
+      `Server EET teď neodpovídá. Pokladna to bude zkoušet sama dál, nebo to zkuste znovu později.<small>${zbyva[0].chyba || ''}</small>`);
+  }
+  render();
+}
+
+async function odeslatFrontu(vcetneChyb = false, ids = null) {
   if (odesilani || !cert) return;
   odesilani = true;
   try {
     const vse = await db.all();
     const fronta = vse
       .filter((t) => t.stav === 'ceka' || (vcetneChyb && t.stav === 'chyba'))
+      .filter((t) => !ids || ids.includes(t.id))
       .sort((a, b) => a.vytvoreno.localeCompare(b.vytvoreno));
     for (const t of fronta) {
       const r = await odeslatJednu(t);
@@ -621,7 +645,7 @@ async function render() {
 
   const fr = $('stFronta');
   fr.hidden = !ceka.length;
-  fr.textContent = `⏳ Čeká na odeslání: ${ceka.length}`;
+  if (!odesilani) fr.textContent = `⏳ Čeká na odeslání: ${ceka.length} · klepnutím odeslat`;
 
   const badge = $('envBadge');
   badge.textContent = cfg.prostredi === 'produkce' ? 'OSTRÁ' : 'TEST';
@@ -661,9 +685,11 @@ async function detail(id) {
   const info = `<p>${fmtKc(t.halere)} · ${new Date(t.vytvoreno).toLocaleString('cs-CZ')}</p>
     <p class="mono">${t.pok ? 'POK ' + t.pok : (t.chyba || 'Čeká na odeslání')}</p>
     ${t.stornovano ? '<p><b>Stornováno dokladem ' + t.stornovano + '</b></p>' : ''}`;
-  const btns = [['🖨️ Vytisknout znovu', 'go', async () => {
+  const btns = [];
+  if (t.stav === 'ceka') btns.push(['📤 Zkusit odeslat znovu', 'go', () => odeslatRucne([t.id])]);
+  btns.push(['🖨️ Vytisknout znovu', t.stav === 'ceka' ? '' : 'go', async () => {
     try { await tisknout(t); } catch (e) { alert(e.message); }
-  }]];
+  }]);
   if (!t.stornovano && !t.stornoK && t.halere > 0 && t.stav !== 'overeno') {
     btns.push(['Storno této platby', 'danger', () => storno(t)]);
   }
@@ -713,6 +739,7 @@ $('btnEvidovat').onclick = async () => {
   }
 };
 $('castka').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnEvidovat').click(); });
+$('stFronta').onclick = () => odeslatRucne();
 $('dnes').onclick = (e) => { const r = e.target.closest('.row'); if (r) detail(r.dataset.id); };
 $('btnPripojit').onclick = async () => { try { await bleVybrat(); } catch (e) { if (e.name !== 'NotFoundError') alert(e.message); } };
 
