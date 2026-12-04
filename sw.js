@@ -1,8 +1,8 @@
 // Service worker: aplikace se otevře i bez internetu (platby se pak uloží do fronty).
 // Strategie "nejdřív síť": když je internet, vždy se načte nejnovější verze ze serveru,
 // takže úpravy správce se v telefonu projeví hned po dalším otevření.
-const CACHE = 'pokladna-v2';
-const FILES = ['./', 'index.html', 'eet.js', 'manifest.webmanifest', 'icon.svg'];
+const CACHE = 'pokladna-v3';
+const FILES = ['./', 'index.html', 'eet.js', 'playground-cert.js', 'manifest.webmanifest', 'icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));

@@ -99,6 +99,12 @@ python test/check_c14n.py test/last-envelope.xml
 Testovací certifikáty jsou v `CAEET_Playground_2026_v1.zip` na eet.gov.cz → Pro vývojáře →
 Dokumenty ke stažení (heslo je v zipu).
 
+### Certifikát pro Playground je vestavěný
+Pokladna má oficiální veřejný testovací certifikát (CZ00000019) zabudovaný v `playground-cert.js`.
+Při prostředí **Playground** se použije automaticky, při **Produkci** ten nahraný ostrý. Do pokladny
+se tedy nahrává jen ostrý certifikát z DIS+ a mezi prostředími jde přepínat bez přehrávání
+certifikátů. Testovací certifikát platí do 14. 5. 2027. Pak stáhnout nový zip a soubor vyměnit.
+
 ## Známá omezení prototypu
 
 - **Odesílá se jen při otevřené aplikaci.** Když telefon zůstane přes 48 h vypnutý s neodeslanými

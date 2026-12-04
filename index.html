@@ -153,10 +153,10 @@
   </header>
 
   <div class="card">
-    <h3 style="margin-top:0">Certifikát EET</h3>
+    <h3 style="margin-top:0">Certifikáty EET</h3>
     <div id="certInfo" class="field">Není nahraný.</div>
     <div class="field">
-      <label for="pemFile">Nahrát certifikát (.pem, viz návod)</label>
+      <label for="pemFile">Nahrát ostrý certifikát z DIS+ (.pem, viz návod)</label>
       <input type="file" id="pemFile" accept=".pem,.txt,application/x-pem-file">
       <div class="hint">Klíč se uloží jen v tomto telefonu a nedá se z něj zpětně vyčíst. Soubor .pem potom z telefonu smažte.</div>
     </div>
@@ -272,9 +272,10 @@
 </dialog>
 
 <script src="eet.js"></script>
+<script src="playground-cert.js"></script>
 <script>
 'use strict';
-const VERZE = '0.3.4 (prototyp – odznak AKTIVNÍ)';
+const VERZE = '0.4.0 (prototyp – vestavěný testovací certifikát)';
 
 /* =================== Úložiště (IndexedDB) =================== */
 const db = {
@@ -330,7 +331,11 @@ const DEFAULTS = {
   tisk: 'rawbt', sirka: '32', kodovani: 'ascii', codepage: '18',
 };
 let cfg = { ...DEFAULTS };
-let cert = null; // { key, certB64, eic, platnostDo }
+let cert = null;     // OSTRÝ certifikát nahraný správcem { key, certB64, eic, platnostDo }
+let certTest = null; // vestavěný testovací certifikát pro Playground (playground-cert.js)
+/** Certifikát pro dané prostředí: Playground = vždy vestavěný testovací, Produkce = nahraný ostrý. */
+const certPro = (prostredi) => (prostredi === 'produkce' ? cert : certTest);
+const aktivniCert = () => certPro(cfg.prostredi);
 
 /* =================== Protokol =================== */
 async function log(msg) {
@@ -363,7 +368,7 @@ async function evidovat(halere, extra = {}) {
     vytvoreno: now.toISOString(),
     prostredi: cfg.prostredi,
     overeni: cfg.overeni,
-    eic: cert.eic,
+    eic: aktivniCert().eic,
     idJednotky: cfg.jednotka,
     idPokl: cfg.pokladna,
     stav: 'ceka',
@@ -392,7 +397,9 @@ async function odeslatJednu(rec) {
   rec.posledniPokus = new Date().toISOString();
   let r;
   try {
-    r = await EET.odeslat(t, { key: cert.key, certB64: cert.certB64, prostredi: rec.prostredi });
+    const c = certPro(rec.prostredi);
+    if (!c) throw new Error('Chybí certifikát pro prostředí ' + rec.prostredi);
+    r = await EET.odeslat(t, { key: c.key, certB64: c.certB64, prostredi: rec.prostredi });
   } catch (e) {
     r = { ok: false, docasna: false, text: String(e.message || e) };
   }
@@ -420,7 +427,7 @@ async function odeslatJednu(rec) {
 /** Zkusí znovu odeslat vše, co čeká (dočasné chyby / bez spojení). */
 /** Ruční pokus o odeslání (tlačítko). Ukáže výsledek uživateli. */
 async function odeslatRucne(ids) {
-  if (!cert) { alert('Pokladna nemá certifikát.'); return; }
+  if (!aktivniCert()) { alert('Pokladna nemá certifikát.'); return; }
   if (odesilani) { alert('Odesílání už právě probíhá, chvilku počkejte.'); return; }
   const fr = $('stFronta');
   fr.disabled = true;
@@ -441,7 +448,7 @@ async function odeslatRucne(ids) {
 }
 
 async function odeslatFrontu(vcetneChyb = false, ids = null) {
-  if (odesilani || !cert) return;
+  if (odesilani) return;
   odesilani = true;
   try {
     const vse = await db.all();
@@ -630,9 +637,10 @@ async function render() {
 
   // Bannery
   const b = [];
-  if (!cert) b.push(['red', 'Pokladna není nastavená (chybí certifikát). Zavolejte správci.']);
+  const ac = aktivniCert();
+  if (!ac) b.push(['red', 'Pokladna není nastavená (chybí certifikát). Zavolejte správci.']);
   else {
-    const dni = cert.platnostDo ? Math.floor((cert.platnostDo - Date.now()) / 864e5) : null;
+    const dni = ac.platnostDo ? Math.floor((ac.platnostDo - Date.now()) / 864e5) : null;
     if (dni !== null && dni < 0) b.push(['red', 'Certifikát EET vypršel! Zavolejte správci.']);
     else if (dni !== null && dni < 30) b.push(['orange', `Certifikát EET vyprší za ${dni} dní – řekněte správci.`]);
   }
@@ -722,7 +730,7 @@ function storno(orig) {
 /* =================== Události =================== */
 $('btnEvidovat').onclick = async () => {
   const halere = parseKc($('castka').value);
-  if (!cert) { alert('Pokladna není nastavená – chybí certifikát.'); return; }
+  if (!aktivniCert()) { alert('Pokladna není nastavená – chybí certifikát.'); return; }
   if (!cfg.jednotka) { alert('Chybí číslo evidenční jednotky v nastavení.'); return; }
   if (halere === null || halere <= 0) { alert('Zadejte částku, např. 1500 nebo 1500,50'); return; }
   const btn = $('btnEvidovat');
@@ -844,9 +852,10 @@ async function otevritNastaveni() {
 }
 
 function renderCert() {
-  $('certInfo').innerHTML = cert
-    ? `EIČ: <b>${cert.eic}</b><br>Platí do: <b>${cert.platnostDo ? cert.platnostDo.toLocaleDateString('cs-CZ') : '?'}</b>`
-    : 'Není nahraný.';
+  $('certInfo').innerHTML = (cert
+    ? `<b>Ostrý:</b> EIČ <b>${cert.eic}</b>, platí do <b>${cert.platnostDo ? cert.platnostDo.toLocaleDateString('cs-CZ') : '?'}</b>`
+    : '<b>Ostrý:</b> zatím nenahraný.') +
+    `<br><b>Playground:</b> ${certTest ? 'vestavěný testovací certifikát (' + certTest.eic + ')' : 'nepodařilo se načíst'}`;
 }
 
 async function ulozitCfg() {
@@ -857,8 +866,8 @@ async function ulozitCfg() {
   if (!EET.RE.s20.test(n.pokladna)) { alert('Neplatné označení pokladny.'); return; }
   const naOstrou = n.prostredi === 'produkce' && cfg.prostredi !== 'produkce';
   if (naOstrou) {
-    if (cert && TEST_EIC.includes(cert.eic) &&
-        !confirm(`Pozor: nahraný je TESTOVACÍ certifikát (${cert.eic}). S ním ostrá evidence nebude fungovat. Přesto přepnout?`)) {
+    if (!cert &&
+        !confirm('Pozor: není nahraný ostrý certifikát, ostrá evidence nebude fungovat. Přesto přepnout?')) {
       $('cfgProstredi').value = cfg.prostredi; return;
     }
     if (!confirm('Přepnout na OSTROU evidenci? Od teď se platby skutečně evidují u finanční správy.')) {
@@ -898,6 +907,11 @@ $('pemFile').onchange = async (e) => {
   if (!f) return;
   try {
     const c = await EET.importPem(await f.text());
+    if (TEST_EIC.includes(c.eic)) {
+      alert('Tohle je testovací certifikát. Pro Playground ho pokladna má vestavěný, nahrávat ho není potřeba. Sem patří jen ostrý certifikát z DIS+.');
+      e.target.value = '';
+      return;
+    }
     await db.set('cert', c);
     cert = c;
     renderCert();
@@ -1093,6 +1107,9 @@ $('btnUzaverky').onclick = async () => {
     await db.set('migrace-rawbt', true);
   }
   cert = (await db.get('cert')) || null;
+  // Starší verze ukládaly i testovací certifikát jako hlavní – ten teď patří jen do Playgroundu.
+  if (cert && TEST_EIC.includes(cert.eic)) { await db.set('cert', null); cert = null; await log('Odebrán nahraný testovací certifikát (Playground má vestavěný)'); }
+  try { certTest = await EET.importPem(window.PLAYGROUND_PEM); } catch (e) { await log('Testovací certifikát se nenačetl: ' + e.message); }
   if (navigator.storage?.persist) navigator.storage.persist();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
   await kontrolaDne();
