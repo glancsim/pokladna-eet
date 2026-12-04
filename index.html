@@ -236,6 +236,7 @@
     <h3 style="margin-top:0">Data a údržba</h3>
     <button class="admin-btn" id="btnOdeslatVse">Odeslat znovu všechny neodeslané / chybné</button>
     <button class="admin-btn" id="btnExport">Export všech plateb (CSV)</button>
+    <button class="admin-btn" id="btnSmazatTest">Smazat testovací data (Playground)</button>
     <div class="field"><label>Protokol (posledních 50 událostí)</label><div class="log mono" id="log"></div></div>
     <div class="hint" id="verze"></div>
   </div>
@@ -271,7 +272,7 @@
 <script src="eet.js"></script>
 <script>
 'use strict';
-const VERZE = '0.3.1 (prototyp – červená)';
+const VERZE = '0.3.2 (prototyp – mazání testovacích dat)';
 
 /* =================== Úložiště (IndexedDB) =================== */
 const db = {
@@ -820,13 +821,41 @@ async function ulozitCfg() {
   n.overeni = $('cfgOvereni').checked;
   if (n.jednotka && !EET.RE.idJednotky.test(n.jednotka)) { alert('Neplatné číslo evidenční jednotky.'); return; }
   if (!EET.RE.s20.test(n.pokladna)) { alert('Neplatné označení pokladny.'); return; }
-  if (n.prostredi === 'produkce' && cfg.prostredi !== 'produkce' &&
-      !confirm('Přepnout na OSTROU evidenci? Od teď se platby skutečně evidují u finanční správy.')) {
-    $('cfgProstredi').value = cfg.prostredi; return;
+  const naOstrou = n.prostredi === 'produkce' && cfg.prostredi !== 'produkce';
+  if (naOstrou) {
+    if (cert && TEST_EIC.includes(cert.eic) &&
+        !confirm(`Pozor: nahraný je TESTOVACÍ certifikát (${cert.eic}). S ním ostrá evidence nebude fungovat. Přesto přepnout?`)) {
+      $('cfgProstredi').value = cfg.prostredi; return;
+    }
+    if (!confirm('Přepnout na OSTROU evidenci? Od teď se platby skutečně evidují u finanční správy.')) {
+      $('cfgProstredi').value = cfg.prostredi; return;
+    }
   }
   cfg = n;
   await db.set('cfg', cfg);
   renderStatus();
+  if (naOstrou) {
+    const pocet = (await db.all()).filter((t) => t.prostredi !== 'produkce').length;
+    if (pocet && confirm(`Plateb z testování (Playground) v telefonu: ${pocet}. Smazat je i s jejich uzávěrkami, aby se nemíchaly s ostrými?`)) {
+      await smazatTestovaci();
+      alert('Testovací data smazána.');
+    }
+  }
+}
+
+const TEST_EIC = ['CZ00000019', 'CZ683555118', 'CZ8551015704']; // EIČ testovacích certifikátů z Playgroundu
+
+/** Smaže platby z Playgroundu a uzávěrky, ve kterých žádná ostrá platba nezůstala. */
+async function smazatTestovaci() {
+  const vse = await db.all();
+  const test = vse.filter((t) => t.prostredi !== 'produkce');
+  const zbyvajiciUz = new Set(vse.filter((t) => t.prostredi === 'produkce' && t.uzaverka).map((t) => t.uzaverka));
+  await db.tx('trzby', 'readwrite', (s) => { for (const t of test) s.delete(t.id); });
+  const uz = (await db.get('uzaverky')) || [];
+  const nove = uz.filter((z) => zbyvajiciUz.has(z.id));
+  await db.set('uzaverky', nove);
+  await log(`Smazána testovací data: ${platebTxt(test.length)}, uzávěrek ${uz.length - nove.length}`);
+  render();
 }
 for (const id of [...Object.keys(CFG_FIELDS), 'cfgOvereni']) $(id).addEventListener('change', ulozitCfg);
 
@@ -850,6 +879,13 @@ $('btnTestTisk').onclick = async () => {
     await tisknout({ id: 'TEST', halere: 12345, vytvoreno: new Date().toISOString(), idJednotky: cfg.jednotka || '-',
       idPokl: cfg.pokladna, stav: 'overeno', prostredi: 'playground', test: true });
   } catch (e) { alert(e.message); }
+};
+$('btnSmazatTest').onclick = async () => {
+  const pocet = (await db.all()).filter((t) => t.prostredi !== 'produkce').length;
+  if (!pocet) { alert('Žádná testovací data nejsou.'); return; }
+  if (confirm(`Smazat ${platebTxt(pocet)} z testování (Playground) i jejich uzávěrky? Ostré platby zůstanou.`)) {
+    await smazatTestovaci(); alert('Testovací data smazána.'); otevritNastaveni();
+  }
 };
 $('btnOdeslatVse').onclick = async () => { await odeslatFrontu(true); alert('Hotovo – výsledek je v protokolu.'); otevritNastaveni(); };
 /* =================== CSV a denní uzávěrka =================== */
