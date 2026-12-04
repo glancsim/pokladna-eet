@@ -40,6 +40,16 @@
   button.primary { width: 100%; margin-top: 16px; padding: 18px; font-size: 21px; font-weight: 700;
     color: #fff; background: var(--green); border: 0; border-radius: var(--radius); cursor: pointer; }
   button.primary:disabled { opacity: .5; }
+  button.secondary { width: 100%; padding: 15px; font-size: 18px; font-weight: 700; color: var(--green);
+    background: var(--card); border: 2px solid var(--green); border-radius: var(--radius); cursor: pointer; }
+  button.secondary:disabled { opacity: .4; cursor: default; }
+  button.link { display: block; margin: 14px auto 0; background: none; border: 0; color: var(--muted);
+    font-size: 15px; text-decoration: underline; cursor: pointer; }
+  .zlist .row { cursor: default; gap: 6px; }
+  .zlist .row > span:first-child { min-width: 0; font-size: 16px; }
+  .zlist .row small { font-size: 13px; }
+  .zlist .amt { font-size: 16px; white-space: nowrap; }
+  .zlist button { font-size: 14px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: #fff; }
   .result { border-radius: var(--radius); padding: 14px; margin-bottom: 12px; font-size: 17px; }
   .result.ok { background: var(--green-bg); color: var(--green); }
   .result.wait { background: var(--orange-bg); color: var(--orange); }
@@ -107,8 +117,10 @@
     <button class="primary" id="btnEvidovat">Zaevidovat a vytisknout</button>
   </section>
 
-  <h2>Dnešní platby</h2>
+  <h2 id="denTitulek">Dnešní platby</h2>
   <section class="card list" id="dnes"></section>
+  <button class="secondary" id="btnUzavrit">Uzavřít den</button>
+  <button class="link" id="btnUzaverky">Uzávěrky a CSV soubory</button>
 </main>
 
 <!-- ================= NASTAVENÍ (pro správce) ================= -->
@@ -219,7 +231,7 @@
 <script src="eet.js"></script>
 <script>
 'use strict';
-const VERZE = '0.1.0 (prototyp)';
+const VERZE = '0.2.0 (prototyp – denní uzávěrka)';
 
 /* =================== Úložiště (IndexedDB) =================== */
 const db = {
@@ -491,21 +503,10 @@ async function bleObnovit() {
 
 async function tisknout(rec) {
   if (cfg.tisk === 'zadny') return;
-  const data = uctenka(rec);
-  if (cfg.tisk === 'rawbt') {
-    location.href = 'rawbt:base64,' + EET.b64(data);
-    return;
-  }
-  if (!ble.ch && ble.device) {
-    try { ble.ch = await bleNajdiZapis(ble.device); } catch (e) { /* níže */ }
-  }
-  if (!ble.ch) throw new Error('Tiskárna není připojená. Klepněte na „Připojit tiskárnu“ a pak u platby na „Vytisknout znovu“.');
-  const chunk = 100;
-  for (let i = 0; i < data.length; i += chunk) {
-    const part = data.slice(i, i + chunk);
-    if (ble.ch.properties.writeWithoutResponse && ble.ch.writeValueWithoutResponse) await ble.ch.writeValueWithoutResponse(part);
-    else await ble.ch.writeValue(part);
-    await new Promise((r) => setTimeout(r, 20));
+  try {
+    await tisknoutData(uctenka(rec));
+  } catch (e) {
+    throw new Error(e.message + ' Klepněte na „Připojit tiskárnu“ a pak u platby na „Vytisknout znovu“.');
   }
 }
 
@@ -532,9 +533,24 @@ const ST_IKONA = { ok: '✅', overeno: '🔹', ceka: '⏳', chyba: '❌' };
 
 async function render() {
   const vse = (await db.all()).sort((a, b) => b.vytvoreno.localeCompare(a.vytvoreno));
-  const dnes = vse.filter((t) => isToday(t.vytvoreno));
+  // Otevřený den = platby, které ještě nejsou v žádné uzávěrce
+  const dnes = vse.filter((t) => !t.uzaverka);
+  const den = await db.get('den');
+  const uz = await db.get('uzaverky') || [];
+  const posledni = uz[uz.length - 1];
+  const cas = (iso) => new Date(iso).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
+  if (den && den.datum === denKlic(new Date())) {
+    $('denTitulek').textContent = `Dnešní platby · den otevřen v ${cas(den.otevreno)}`;
+  } else {
+    $('denTitulek').textContent = 'Dnešní platby';
+  }
+  $('btnUzavrit').disabled = !dnes.length;
   const el = $('dnes');
-  if (!dnes.length) el.innerHTML = '<div class="empty">Zatím žádné platby.</div>';
+  if (!dnes.length) {
+    el.innerHTML = posledni && posledni.datum === denKlic(new Date())
+      ? `<div class="empty">Den uzavřen v ${cas(posledni.uzavreno)} (${posledni.id}).<br>Další platba otevře novou část dne.</div>`
+      : '<div class="empty">Zatím žádné platby.</div>';
+  }
   else {
     let sum = 0;
     el.innerHTML = dnes.map((t) => {
@@ -721,15 +737,166 @@ $('btnTestTisk').onclick = async () => {
   } catch (e) { alert(e.message); }
 };
 $('btnOdeslatVse').onclick = async () => { await odeslatFrontu(true); alert('Hotovo – výsledek je v protokolu.'); otevritNastaveni(); };
-$('btnExport').onclick = async () => {
-  const vse = (await db.all()).sort((a, b) => a.vytvoreno.localeCompare(b.vytvoreno));
-  const rows = [['doklad', 'datum_trzby', 'castka', 'stav', 'pok', 'prostredi', 'storno_k', 'stornovano_dokladem', 'chyba']];
-  for (const t of vse) rows.push([t.id, t.datTrzby, (t.halere / 100).toFixed(2).replace('.', ','), t.stav, t.pok || '', t.prostredi, t.stornoK || '', t.stornovano || '', t.chyba || '']);
-  const csv = '﻿' + rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+/* =================== CSV a denní uzávěrka =================== */
+function csvZ(platby) {
+  const rows = [['doklad', 'datum_trzby', 'castka', 'stav', 'pok', 'prostredi', 'storno_k', 'stornovano_dokladem', 'uzaverka', 'chyba']];
+  for (const t of [...platby].sort((a, b) => a.vytvoreno.localeCompare(b.vytvoreno))) {
+    rows.push([t.id, t.datTrzby, (t.halere / 100).toFixed(2).replace('.', ','), t.stav, t.pok || '', t.prostredi,
+      t.stornoK || '', t.stornovano || '', t.uzaverka || '', t.chyba || '']);
+  }
+  return '﻿' + rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+}
+
+function stahnout(nazev, obsah) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-  a.download = `pokladna-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.href = URL.createObjectURL(new Blob([obsah], { type: 'text/csv' }));
+  a.download = nazev;
+  document.body.appendChild(a);
   a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+$('btnExport').onclick = async () => stahnout(`pokladna-vse-${denKlic(new Date())}.csv`, csvZ(await db.all()));
+
+/** "2026-12-04" v místním čase. */
+function denKlic(d) {
+  d = new Date(d);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function souhrn(platby) {
+  const evid = platby.filter((t) => t.stav !== 'overeno');
+  return {
+    pocet: evid.filter((t) => t.halere > 0).length,
+    storna: evid.filter((t) => t.halere < 0).length,
+    soucet: evid.reduce((s, t) => s + t.halere, 0),
+    neodeslano: platby.filter((t) => t.stav === 'ceka' || t.stav === 'chyba').length,
+  };
+}
+
+const platebTxt = (n) => n + (n === 1 ? ' platba' : n >= 2 && n <= 4 ? ' platby' : ' plateb');
+const csvNazev = (z) => `pokladna-${z.datum}-${z.id}.csv`;
+
+/** Uzavře zadané platby do nové uzávěrky, uloží ji a stáhne CSV do telefonu. */
+async function uzavrit(platby, { datum, auto }) {
+  const uz = (await db.get('uzaverky')) || [];
+  const z = {
+    id: 'Z' + String(uz.length + 1).padStart(4, '0'),
+    datum,
+    uzavreno: new Date().toISOString(),
+    auto: !!auto,
+    ...souhrn(platby),
+  };
+  for (const t of platby) { t.uzaverka = z.id; await db.put(t); }
+  uz.push(z);
+  await db.set('uzaverky', uz);
+  await log(`Uzávěrka ${z.id} za ${datum}${auto ? ' (automaticky)' : ''}: ${platby.length} plateb, ${fmtKc(z.soucet)}`);
+  try { stahnout(csvNazev(z), csvZ(platby)); } catch (e) { await log('CSV se nepodařilo stáhnout: ' + e.message); }
+  return z;
+}
+
+/** Při spuštění: otevře dnešní den a automaticky uzavře dny, které zůstaly otevřené. */
+let kontrolaBezi = false;
+async function kontrolaDne() {
+  if (kontrolaBezi) return; // ochrana proti dvojí uzávěrce (interval + návrat do aplikace)
+  kontrolaBezi = true;
+  try { await kontrolaDneVnitrni(); } finally { kontrolaBezi = false; }
+}
+async function kontrolaDneVnitrni() {
+  const dnes = denKlic(new Date());
+  const otevrene = (await db.all()).filter((t) => !t.uzaverka && denKlic(t.vytvoreno) < dnes);
+  const podleDne = {};
+  for (const t of otevrene) (podleDne[denKlic(t.vytvoreno)] = podleDne[denKlic(t.vytvoreno)] || []).push(t);
+  const auto = [];
+  for (const datum of Object.keys(podleDne).sort()) auto.push(await uzavrit(podleDne[datum], { datum, auto: true }));
+  const den = await db.get('den');
+  if (!den || den.datum !== dnes) {
+    await db.set('den', { datum: dnes, otevreno: new Date().toISOString() });
+    await log('Otevřen den ' + dnes);
+  }
+  if (auto.length) {
+    vysledekHtml('wait', `📁 Předchozí den nebyl uzavřený – uzavřel jsem ho automaticky`,
+      auto.map((z) => `${new Date(z.datum).toLocaleDateString('cs-CZ')}: ${platebTxt(z.pocet)}, ${fmtKc(z.soucet)}`).join('<br>') +
+      '<small>CSV je uložené ve Stažených souborech a v „Uzávěrky a CSV soubory“.</small>');
+  }
+}
+
+function vysledekHtml(cls, title, sub) {
+  $('vysledek').innerHTML = `<div class="result ${cls}"><b>${title}</b>${sub}</div>`;
+}
+
+function uzaverkaTisk(z) {
+  const w = parseInt(cfg.sirka, 10);
+  const b = [0x1b, 0x40];
+  if (cfg.kodovani === 'cp852') b.push(0x1b, 0x74, parseInt(cfg.codepage || '18', 10));
+  const line = (s = '') => b.push(...textBytes(s), 0x0a);
+  b.push(0x1b, 0x61, 1, 0x1b, 0x45, 1); line('DENNÍ UZÁVĚRKA'); b.push(0x1b, 0x45, 0, 0x1b, 0x61, 0);
+  line('-'.repeat(w));
+  line(lr('Uzávěrka', z.id, w));
+  line(lr('Den', new Date(z.datum).toLocaleDateString('cs-CZ'), w));
+  line(lr('Uzavřeno', new Date(z.uzavreno).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }), w));
+  line(lr('Pokladna', String(cfg.pokladna), w));
+  line('-'.repeat(w));
+  line(lr('Počet plateb', String(z.pocet), w));
+  line(lr('Počet storen', String(z.storna), w));
+  b.push(0x1d, 0x21, 0x01, 0x1b, 0x45, 1);
+  line(lr('CELKEM', (z.soucet / 100).toFixed(2).replace('.', ',') + ' Kč', w));
+  b.push(0x1d, 0x21, 0x00, 0x1b, 0x45, 0);
+  if (z.neodeslano) line(lr('Neodesláno do EET', String(z.neodeslano), w));
+  b.push(0x0a, 0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x42, 0x00);
+  return new Uint8Array(b);
+}
+
+async function tisknoutData(data) {
+  if (cfg.tisk === 'zadny') return;
+  if (cfg.tisk === 'rawbt') { location.href = 'rawbt:base64,' + EET.b64(data); return; }
+  if (!ble.ch && ble.device) { try { ble.ch = await bleNajdiZapis(ble.device); } catch (e) { /* níže */ } }
+  if (!ble.ch) throw new Error('Tiskárna není připojená.');
+  for (let i = 0; i < data.length; i += 100) {
+    const part = data.slice(i, i + 100);
+    if (ble.ch.properties.writeWithoutResponse && ble.ch.writeValueWithoutResponse) await ble.ch.writeValueWithoutResponse(part);
+    else await ble.ch.writeValue(part);
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+$('btnUzavrit').onclick = async () => {
+  const platby = (await db.all()).filter((t) => !t.uzaverka);
+  if (!platby.length) return;
+  const s = souhrn(platby);
+  dialog('Uzavřít den?', `<p>Plateb: <b>${s.pocet}</b>${s.storna ? `, storen: <b>${s.storna}</b>` : ''}<br>
+    Celkem: <b>${fmtKc(s.soucet)}</b></p>
+    ${s.neodeslano ? `<p style="color:var(--orange)">${s.neodeslano} plateb ještě není odeslaných – odešlou se i po uzávěrce.</p>` : ''}
+    <p>Vytiskne se souhrn a do telefonu se uloží CSV.</p>`, [
+    ['Ano, uzavřít den', 'go', async () => {
+      const z = await uzavrit(platby, { datum: denKlic(new Date()), auto: false });
+      let tc = '';
+      try { await tisknoutData(uzaverkaTisk(z)); } catch (e) { tc = `<br>🖨️ ${e.message}`; }
+      vysledekHtml('ok', `✅ Den uzavřen – ${fmtKc(z.soucet)}`, `${platebTxt(z.pocet)}, uzávěrka ${z.id}. CSV je ve Stažených souborech.${tc}`);
+      render();
+    }],
+    ['Zpět', '', null],
+  ]);
+};
+
+$('btnUzaverky').onclick = async () => {
+  const uz = ((await db.get('uzaverky')) || []).slice().reverse();
+  const html = uz.length
+    ? '<div class="list zlist">' + uz.slice(0, 60).map((z) => `<div class="row">
+        <span style="flex:1">${new Date(z.datum).toLocaleDateString('cs-CZ')}<br>
+        <small>${z.id} · ${platebTxt(z.pocet)}${z.auto ? ' · auto' : ''}</small></span>
+        <span class="amt" style="flex:0 0 auto">${fmtKc(z.soucet)}</span>
+        <button data-z="${z.id}" data-a="csv">CSV</button><button data-z="${z.id}" data-a="tisk">🖨️</button></div>`).join('') + '</div>'
+    : '<p>Zatím žádná uzávěrka.</p>';
+  dialog('Uzávěrky', html, [['Zavřít', '', null]]);
+  $('dlgBody').onclick = async (e) => {
+    const btn = e.target.closest('button[data-z]');
+    if (!btn) return;
+    const z = uz.find((x) => x.id === btn.dataset.z);
+    if (btn.dataset.a === 'csv') stahnout(csvNazev(z), csvZ((await db.all()).filter((t) => t.uzaverka === z.id)));
+    else { try { await tisknoutData(uzaverkaTisk(z)); } catch (err) { alert(err.message); } }
+  };
 };
 
 /* =================== Start =================== */
@@ -738,12 +905,15 @@ $('btnExport').onclick = async () => {
   cert = (await db.get('cert')) || null;
   if (navigator.storage?.persist) navigator.storage.persist();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+  await kontrolaDne();
   await render();
   bleObnovit();
   odeslatFrontu();
-  setInterval(() => odeslatFrontu(), 60e3);
+  // Když aplikace zůstane otevřená přes půlnoc, uzavře den při další minutové kontrole / návratu do aplikace.
+  const kontrola = async () => { await kontrolaDne(); await render(); };
+  setInterval(() => { odeslatFrontu(); kontrola(); }, 60e3);
   addEventListener('online', () => odeslatFrontu());
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { odeslatFrontu(); render(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { odeslatFrontu(); kontrola(); } });
 })();
 </script>
 </body>

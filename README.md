@@ -26,6 +26,17 @@ finanční správě (rozhraní EET je na volání z prohlížeče připravené, 
 4. Vytiskne se účtenka (ESC/POS). Bez tisku se platba eviduje taky.
 5. Storno: klepnout na platbu → Storno → zaeviduje se stejná záporná částka.
 
+### Denní uzávěrka
+- Při prvním otevření aplikace v daný den se **den otevře** (čas je vidět nad seznamem plateb).
+- Tlačítko **Uzavřít den** ukáže souhrn a po potvrzení vytiskne uzávěrku a uloží
+  `pokladna-RRRR-MM-DD-Z0001.csv` do Stažených souborů v telefonu.
+- Když den uzavřený nebyl, **uzavře se automaticky** při dalším otevření aplikace (nebo do minuty
+  po půlnoci, pokud zůstala otevřená). CSV se uloží stejně, jen se nic netiskne.
+- Všechny uzávěrky jsou pod odkazem **Uzávěrky a CSV soubory**, kde jde každé CSV stáhnout nebo
+  uzávěrku vytisknout znovu. CSV se pokaždé skládá z aktuálních dat, takže platby, které se odeslaly
+  až po uzávěrce, už mají POK.
+- CSV je ve formátu pro Excel (středník, UTF-8).
+
 Bannery na hlavní obrazovce upozorní, když: chybí certifikát, certifikát brzy vyprší (30 dní),
 něco se nedaří odeslat přes 24 h, nebo platba skončila chybou.
 
