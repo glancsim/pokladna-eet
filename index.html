@@ -184,8 +184,8 @@
     <div class="field">
       <label for="cfgTisk">Způsob tisku</label>
       <select id="cfgTisk">
-        <option value="ble">Bluetooth přímo z prohlížeče (BLE)</option>
-        <option value="rawbt">Přes aplikaci RawBT (klasický Bluetooth)</option>
+        <option value="rawbt">Přes aplikaci RawBT (klasický Bluetooth – Xprinter XP-T58K)</option>
+        <option value="ble">Bluetooth přímo z prohlížeče (jen tiskárny s BLE)</option>
         <option value="zadny">Netisknout</option>
       </select>
     </div>
@@ -208,7 +208,7 @@
       <input id="cfgCodepage" inputmode="numeric" placeholder="18">
       <div class="hint">Obvykle 18; když tiskne nesmysly, zkuste jiné číslo podle manuálu tiskárny.</div>
     </div>
-    <button class="admin-btn" id="btnVybratTiskarnu">Vybrat Bluetooth tiskárnu</button>
+    <button class="admin-btn" id="btnVybratTiskarnu">Vybrat Bluetooth tiskárnu (jen BLE)</button>
     <button class="admin-btn" id="btnTestTisk">Zkušební tisk</button>
   </div>
 
@@ -231,7 +231,7 @@
 <script src="eet.js"></script>
 <script>
 'use strict';
-const VERZE = '0.2.0 (prototyp – denní uzávěrka)';
+const VERZE = '0.2.1 (prototyp – tisk přes RawBT)';
 
 /* =================== Úložiště (IndexedDB) =================== */
 const db = {
@@ -284,7 +284,7 @@ const db = {
 const DEFAULTS = {
   prostredi: 'playground', overeni: false, jednotka: '', pokladna: 'TELEFON1',
   hlavicka: '', polozka: 'Položka', paticka: 'Děkujeme',
-  tisk: 'ble', sirka: '32', kodovani: 'ascii', codepage: '18',
+  tisk: 'rawbt', sirka: '32', kodovani: 'ascii', codepage: '18',
 };
 let cfg = { ...DEFAULTS };
 let cert = null; // { key, certB64, eic, platnostDo }
@@ -902,6 +902,11 @@ $('btnUzaverky').onclick = async () => {
 /* =================== Start =================== */
 (async function start() {
   cfg = { ...DEFAULTS, ...((await db.get('cfg')) || {}) };
+  // Jednorázový převod: XP-T58K umí jen klasický Bluetooth, tisk přes Chrome (BLE) ji nenajde.
+  if (!(await db.get('migrace-rawbt'))) {
+    if (cfg.tisk === 'ble') { cfg.tisk = 'rawbt'; await db.set('cfg', cfg); await log('Tisk přepnut na RawBT'); }
+    await db.set('migrace-rawbt', true);
+  }
   cert = (await db.get('cert')) || null;
   if (navigator.storage?.persist) navigator.storage.persist();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');

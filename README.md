@@ -67,12 +67,14 @@ Certifikát platí 366 dní, takže obnovu si dej do kalendáře.
 - **Prostředí: Playground → Produkce** až po vyzkoušení.
 
 ### 4. Tiskárna Xprinter XP-T58K
-Šířka papíru 58 mm, 32 znaků. Dvě cesty:
-- **Bluetooth přímo (BLE)**: ⚙️ → Vybrat Bluetooth tiskárnu. Funguje jen v **Chromu na Androidu**
-  a jen když tiskárna umí Bluetooth Low Energy. Pokud ji Chrome v seznamu nenajde, umí nejspíš
-  jen klasický Bluetooth, takže:
-- **Přes RawBT**: nainstalovat z Google Play aplikaci *RawBT*, spárovat v ní tiskárnu a v pokladně
-  zvolit „Přes aplikaci RawBT“.
+Šířka papíru 58 mm, 32 znaků. XP-T58K umí jen klasický Bluetooth, který Chrome na Androidu
+neumí ovládat přímo. Proto se **ve výchozím nastavení tiskne přes aplikaci RawBT**:
+1. Spárovat tiskárnu v Nastavení Androidu → Bluetooth (kód bývá `0000` nebo `1234`).
+2. Nainstalovat z Google Play aplikaci *RawBT*, v ní zvolit Bluetooth → XP-T58K, ovladač ESC/POS,
+   papír 58 mm.
+3. V pokladně ⚙️ → Zkušební tisk. Na dotaz „Otevřít v aplikaci“ zvolit RawBT → **Vždy**.
+
+Pro jiné tiskárny s Bluetooth Low Energy jde zvolit i „Bluetooth přímo z prohlížeče“.
 
 Diakritika: výchozí je tisk bez háčků a čárek (funguje vždy). Pro češtinu přepni na CP852
 a v případě nesmyslů zkus jiné číslo kódové stránky podle manuálu tiskárny.
