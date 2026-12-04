@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14532d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Pokladna</title>
+<style>
+  :root {
+    --bg: #f4f4f0; --card: #fff; --text: #1a1a1a; --muted: #666;
+    --green: #15803d; --green-bg: #dcfce7; --orange: #c2410c; --orange-bg: #ffedd5;
+    --red: #b91c1c; --red-bg: #fee2e2; --border: #ddd; --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 18px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { max-width: 480px; margin: 0 auto; padding: 12px 14px 40px; padding-top: max(12px, env(safe-area-inset-top)); }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  header h1 { font-size: 22px; margin: 0; flex: 1; }
+  .badge { font-size: 13px; font-weight: 700; padding: 3px 8px; border-radius: 99px; }
+  .badge.test { background: #fde68a; color: #78350f; }
+  .badge.ostra { background: var(--green-bg); color: var(--green); }
+  .iconbtn { background: none; border: 0; font-size: 26px; padding: 4px 6px; cursor: pointer; }
+  .banner { border-radius: var(--radius); padding: 12px 14px; margin-bottom: 10px; font-weight: 600; }
+  .banner.red { background: var(--red-bg); color: var(--red); }
+  .banner.orange { background: var(--orange-bg); color: var(--orange); }
+  .card { background: var(--card); border-radius: var(--radius); padding: 16px; margin-bottom: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .status { display: flex; gap: 8px; flex-wrap: wrap; font-size: 15px; color: var(--muted); margin-bottom: 10px; }
+  .status span { background: var(--card); border-radius: 99px; padding: 4px 10px; }
+  .status button { font-size: 15px; padding: 4px 12px; border-radius: 99px; border: 1px solid var(--green);
+    background: var(--card); color: var(--green); font-weight: 600; }
+  label.big { display: block; font-size: 16px; color: var(--muted); margin-bottom: 6px; }
+  .amount { display: flex; align-items: baseline; gap: 8px; border-bottom: 3px solid var(--green); }
+  .amount input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 44px;
+    font-weight: 700; padding: 4px 0; text-align: right; color: var(--text); }
+  .amount span { font-size: 28px; font-weight: 600; color: var(--muted); }
+  button.primary { width: 100%; margin-top: 16px; padding: 18px; font-size: 21px; font-weight: 700;
+    color: #fff; background: var(--green); border: 0; border-radius: var(--radius); cursor: pointer; }
+  button.primary:disabled { opacity: .5; }
+  .result { border-radius: var(--radius); padding: 14px; margin-bottom: 12px; font-size: 17px; }
+  .result.ok { background: var(--green-bg); color: var(--green); }
+  .result.wait { background: var(--orange-bg); color: var(--orange); }
+  .result.err { background: var(--red-bg); color: var(--red); }
+  .result b { font-size: 20px; display: block; margin-bottom: 4px; }
+  .result small { display: block; word-break: break-all; opacity: .85; margin-top: 4px; font-size: 13px; }
+  h2 { font-size: 17px; margin: 18px 4px 8px; color: var(--muted); font-weight: 600; }
+  .list .row { display: flex; align-items: center; gap: 10px; padding: 12px 4px; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .list .row:last-child { border-bottom: 0; }
+  .row .time { color: var(--muted); font-size: 15px; width: 48px; }
+  .row .amt { flex: 1; font-weight: 700; text-align: right; }
+  .row .amt.neg { color: var(--red); }
+  .row .st { width: 28px; text-align: center; font-size: 20px; }
+  .row.storno .amt { text-decoration: line-through; color: var(--muted); }
+  .empty { color: var(--muted); text-align: center; padding: 10px; }
+  .sum { display: flex; justify-content: space-between; font-weight: 700; padding: 10px 4px 0; }
+  dialog { border: 0; border-radius: var(--radius); padding: 20px; width: min(92vw, 440px); }
+  dialog::backdrop { background: rgba(0,0,0,.4); }
+  dialog h3 { margin-top: 0; }
+  dialog .btns { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+  dialog .btns button { padding: 14px; font-size: 18px; border-radius: 12px; border: 1px solid var(--border); background: #fafafa; }
+  dialog .btns button.danger { background: var(--red); color: #fff; border: 0; }
+  dialog .btns button.go { background: var(--green); color: #fff; border: 0; }
+  /* Nastavení */
+  #nastaveni { display: none; }
+  body.admin #nastaveni { display: block; }
+  body.admin #hlavni { display: none; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 14px; color: var(--muted); margin-bottom: 4px; }
+  .field input, .field select, .field textarea { width: 100%; font-size: 17px; padding: 10px; border: 1px solid var(--border);
+    border-radius: 10px; background: #fff; font-family: inherit; }
+  .field .hint { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .admin-btn { width: 100%; padding: 13px; font-size: 17px; border-radius: 12px; border: 1px solid var(--border);
+    background: #fff; margin-bottom: 10px; cursor: pointer; }
+  .mono { font-family: ui-monospace, Consolas, monospace; font-size: 13px; word-break: break-all; }
+  .log { max-height: 220px; overflow: auto; background: #111; color: #ddd; border-radius: 10px; padding: 8px; }
+</style>
+</head>
+<body>
+
+<!-- ================= HLAVNÍ OBRAZOVKA ================= -->
+<main id="hlavni">
+  <header>
+    <h1>Pokladna</h1>
+    <span id="envBadge" class="badge test">TEST</span>
+    <button class="iconbtn" id="btnAdmin" aria-label="Nastavení">⚙️</button>
+  </header>
+
+  <div id="banners"></div>
+
+  <div class="status">
+    <span id="stTiskarna">🖨️ –</span>
+    <button id="btnPripojit" hidden>Připojit tiskárnu</button>
+    <span id="stFronta" hidden></span>
+  </div>
+
+  <div id="vysledek"></div>
+
+  <section class="card">
+    <label class="big" for="castka">Přijatá částka</label>
+    <div class="amount">
+      <input id="castka" inputmode="decimal" autocomplete="off" placeholder="0" enterkeyhint="done">
+      <span>Kč</span>
+    </div>
+    <button class="primary" id="btnEvidovat">Zaevidovat a vytisknout</button>
+  </section>
+
+  <h2>Dnešní platby</h2>
+  <section class="card list" id="dnes"></section>
+</main>
+
+<!-- ================= NASTAVENÍ (pro správce) ================= -->
+<section id="nastaveni">
+  <header>
+    <h1>Nastavení</h1>
+    <button class="iconbtn" id="btnZpet" aria-label="Zpět">✖️</button>
+  </header>
+
+  <div class="card">
+    <h3 style="margin-top:0">Certifikát EET</h3>
+    <div id="certInfo" class="field">Není nahraný.</div>
+    <div class="field">
+      <label for="pemFile">Nahrát certifikát (.pem, viz návod)</label>
+      <input type="file" id="pemFile" accept=".pem,.txt,application/x-pem-file">
+      <div class="hint">Klíč se uloží jen v tomto telefonu a nedá se z něj zpětně vyčíst. Soubor .pem potom z telefonu smažte.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Evidence</h3>
+    <div class="field">
+      <label for="cfgProstredi">Prostředí</label>
+      <select id="cfgProstredi">
+        <option value="playground">Playground (testovací, nic se neeviduje)</option>
+        <option value="produkce">Produkce (ostrá evidence)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label><input type="checkbox" id="cfgOvereni" style="width:auto"> Ověřovací mód (jen test spojení, tržby se NEevidují)</label>
+    </div>
+    <div class="field">
+      <label for="cfgJednotka">Číslo evidenční jednotky (z DIS+)</label>
+      <input id="cfgJednotka" inputmode="numeric" placeholder="např. 303">
+    </div>
+    <div class="field">
+      <label for="cfgPokladna">Označení pokladny</label>
+      <input id="cfgPokladna" maxlength="20" placeholder="např. TELEFON1">
+      <div class="hint">Písmena bez diakritiky, číslice a znaky . , : ; / # - _ (max 20).</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Účtenka</h3>
+    <div class="field">
+      <label for="cfgHlavicka">Hlavička (jméno, adresa, IČO…)</label>
+      <textarea id="cfgHlavicka" rows="4" placeholder="Zastavárna Novák&#10;Hlavní 1, 110 00 Praha&#10;IČO: 12345678"></textarea>
+    </div>
+    <div class="field">
+      <label for="cfgPolozka">Název položky</label>
+      <input id="cfgPolozka" placeholder="Položka">
+    </div>
+    <div class="field">
+      <label for="cfgPaticka">Patička</label>
+      <input id="cfgPaticka" placeholder="Děkujeme">
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Tiskárna</h3>
+    <div class="field">
+      <label for="cfgTisk">Způsob tisku</label>
+      <select id="cfgTisk">
+        <option value="ble">Bluetooth přímo z prohlížeče (BLE)</option>
+        <option value="rawbt">Přes aplikaci RawBT (klasický Bluetooth)</option>
+        <option value="zadny">Netisknout</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="cfgSirka">Šířka papíru</label>
+      <select id="cfgSirka">
+        <option value="32">58 mm (32 znaků)</option>
+        <option value="48">80 mm (48 znaků)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="cfgKodovani">Diakritika</label>
+      <select id="cfgKodovani">
+        <option value="ascii">Bez diakritiky (funguje vždy)</option>
+        <option value="cp852">Čeština – kódová stránka CP852</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="cfgCodepage">Číslo kódové stránky CP852 v tiskárně (ESC t n)</label>
+      <input id="cfgCodepage" inputmode="numeric" placeholder="18">
+      <div class="hint">Obvykle 18; když tiskne nesmysly, zkuste jiné číslo podle manuálu tiskárny.</div>
+    </div>
+    <button class="admin-btn" id="btnVybratTiskarnu">Vybrat Bluetooth tiskárnu</button>
+    <button class="admin-btn" id="btnTestTisk">Zkušební tisk</button>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Data a údržba</h3>
+    <button class="admin-btn" id="btnOdeslatVse">Odeslat znovu všechny neodeslané / chybné</button>
+    <button class="admin-btn" id="btnExport">Export všech plateb (CSV)</button>
+    <div class="field"><label>Protokol (posledních 50 událostí)</label><div class="log mono" id="log"></div></div>
+    <div class="hint" id="verze"></div>
+  </div>
+</section>
+
+<!-- Dialog akcí nad platbou -->
+<dialog id="dlg">
+  <h3 id="dlgTitle"></h3>
+  <div id="dlgBody"></div>
+  <div class="btns" id="dlgBtns"></div>
+</dialog>
+
+<script src="eet.js"></script>
+<script>
+'use strict';
+const VERZE = '0.1.0 (prototyp)';
+
+/* =================== Úložiště (IndexedDB) =================== */
+const db = {
+  _db: null,
+  open() {
+    return this._db || (this._db = new Promise((res, rej) => {
+      const r = indexedDB.open('pokladna', 1);
+      r.onupgradeneeded = () => {
+        const d = r.result;
+        d.createObjectStore('kv');
+        const s = d.createObjectStore('trzby', { keyPath: 'id' });
+        s.createIndex('stav', 'stav');
+      };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    }));
+  },
+  async tx(store, mode, fn) {
+    const d = await this.open();
+    return new Promise((res, rej) => {
+      const t = d.transaction(store, mode);
+      let out;
+      const s = Array.isArray(store) ? null : t.objectStore(store);
+      Promise.resolve(fn(s, t)).then((v) => (out = v), (e) => { try { t.abort(); } catch (_) {} rej(e); });
+      t.oncomplete = () => res(out);
+      t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error);
+    });
+  },
+  req: (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }),
+  get(k) { return this.tx('kv', 'readonly', (s) => this.req(s.get(k))); },
+  set(k, v) { return this.tx('kv', 'readwrite', (s) => { s.put(v, k); }); },
+  put(t) { return this.tx('trzby', 'readwrite', (s) => { s.put(t); }); },
+  all() { return this.tx('trzby', 'readonly', (s) => this.req(s.getAll())); },
+  /** Atomicky přidělí další pořadové číslo a uloží novou tržbu. */
+  async nova(build) {
+    return this.tx(['kv', 'trzby'], 'readwrite', async (_s, t) => {
+      const kv = t.objectStore('kv');
+      const rok = new Date().getFullYear();
+      const klic = 'citac-' + rok;
+      const n = ((await this.req(kv.get(klic))) || 0) + 1;
+      kv.put(n, klic);
+      const rec = build(`${rok}/${String(n).padStart(5, '0')}`);
+      t.objectStore('trzby').put(rec);
+      return rec;
+    });
+  },
+};
+
+const DEFAULTS = {
+  prostredi: 'playground', overeni: false, jednotka: '', pokladna: 'TELEFON1',
+  hlavicka: '', polozka: 'Položka', paticka: 'Děkujeme',
+  tisk: 'ble', sirka: '32', kodovani: 'ascii', codepage: '18',
+};
+let cfg = { ...DEFAULTS };
+let cert = null; // { key, certB64, eic, platnostDo }
+
+/* =================== Protokol =================== */
+async function log(msg) {
+  const l = (await db.get('log')) || [];
+  l.unshift(new Date().toLocaleString('cs-CZ') + '  ' + msg);
+  await db.set('log', l.slice(0, 50));
+}
+
+/* =================== Pomocné =================== */
+const $ = (id) => document.getElementById(id);
+const fmtKc = (h) => (h / 100).toLocaleString('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' Kč';
+const isToday = (iso) => new Date(iso).toDateString() === new Date().toDateString();
+
+function parseKc(s) {
+  s = String(s).replace(/\s/g, '').replace(',', '.');
+  if (!/^\d{1,8}(\.\d{1,2})?$/.test(s)) return null;
+  const [a, b = ''] = s.split('.');
+  return parseInt(a, 10) * 100 + parseInt((b + '00').slice(0, 2), 10);
+}
+
+/* =================== Evidence =================== */
+let odesilani = false;
+
+async function evidovat(halere, extra = {}) {
+  const now = new Date();
+  const rec = await db.nova((poradCis) => ({
+    id: poradCis,
+    halere,
+    datTrzby: EET.formatDateTime(now),
+    vytvoreno: now.toISOString(),
+    prostredi: cfg.prostredi,
+    overeni: cfg.overeni,
+    eic: cert.eic,
+    idJednotky: cfg.jednotka,
+    idPokl: cfg.pokladna,
+    stav: 'ceka',
+    pokusy: 0,
+    pok: null,
+    ...extra,
+  }));
+  await log(`Nová platba ${rec.id} ${fmtKc(halere)}`);
+  return odeslatJednu(rec);
+}
+
+async function odeslatJednu(rec) {
+  const t = {
+    uuid: EET.uuid4(),
+    datOdesl: EET.formatDateTime(new Date()),
+    prvniZaslani: rec.pokusy === 0,
+    overeni: rec.overeni,
+    eic: rec.eic,
+    idJednotky: rec.idJednotky,
+    idPokl: rec.idPokl,
+    poradCis: rec.id,
+    datTrzby: rec.datTrzby,
+    celkTrzba: EET.formatCastka(rec.halere),
+  };
+  rec.pokusy++;
+  rec.posledniPokus = new Date().toISOString();
+  let r;
+  try {
+    r = await EET.odeslat(t, { key: cert.key, certB64: cert.certB64, prostredi: rec.prostredi });
+  } catch (e) {
+    r = { ok: false, docasna: false, text: String(e.message || e) };
+  }
+  if (r.ok) {
+    rec.stav = 'ok';
+    rec.pok = r.pok;
+    rec.test = r.test;
+    rec.chyba = null;
+  } else if (r.overeniOk) {
+    rec.stav = 'overeno';
+    rec.chyba = null;
+  } else if (r.docasna) {
+    rec.stav = 'ceka';
+    rec.chyba = r.text;
+  } else {
+    rec.stav = 'chyba';
+    rec.chyba = `Chyba ${r.kod ?? ''}: ${r.text}`;
+  }
+  rec.varovani = (r.varovani || []).map((v) => `${v.kod}: ${v.text}`);
+  await db.put(rec);
+  await log(`${rec.id} → ${rec.stav}${rec.pok ? ' POK ' + rec.pok : ''}${rec.chyba ? ' (' + rec.chyba + ')' : ''}${r.transactionId ? ' [' + r.transactionId + ']' : ''}`);
+  return rec;
+}
+
+/** Zkusí znovu odeslat vše, co čeká (dočasné chyby / bez spojení). */
+async function odeslatFrontu(vcetneChyb = false) {
+  if (odesilani || !cert) return;
+  odesilani = true;
+  try {
+    const vse = await db.all();
+    const fronta = vse
+      .filter((t) => t.stav === 'ceka' || (vcetneChyb && t.stav === 'chyba'))
+      .sort((a, b) => a.vytvoreno.localeCompare(b.vytvoreno));
+    for (const t of fronta) {
+      const r = await odeslatJednu(t);
+      if (r.stav === 'ceka') break; // stále bez spojení – zkusíme později
+    }
+  } finally {
+    odesilani = false;
+    render();
+  }
+}
+
+/* =================== Tisk (ESC/POS) =================== */
+const CP852 = {0x00e1:0xa0,0x010d:0x9f,0x010f:0xd4,0x00e9:0x82,0x011b:0xd8,0x00ed:0xa1,0x0148:0xe5,0x00f3:0xa2,0x0159:0xfd,0x0161:0xe7,0x0165:0x9c,0x00fa:0xa3,0x016f:0x85,0x00fd:0xec,0x017e:0xa7,0x00c1:0xb5,0x010c:0xac,0x010e:0xd2,0x00c9:0x90,0x011a:0xb7,0x00cd:0xd6,0x0147:0xd5,0x00d3:0xe0,0x0158:0xfc,0x0160:0xe6,0x0164:0x9b,0x00da:0xe9,0x016e:0xde,0x00dd:0xed,0x017d:0xa6};
+
+function textBytes(s) {
+  const out = [];
+  for (const ch of s) {
+    const c = ch.codePointAt(0);
+    if (c < 128) out.push(c);
+    else if (cfg.kodovani === 'cp852' && CP852[c]) out.push(CP852[c]);
+    else {
+      const a = ch.normalize('NFD').replace(/[̀-ͯ]/g, '');
+      out.push(a.length === 1 && a.charCodeAt(0) < 128 ? a.charCodeAt(0) : 63 /* ? */);
+    }
+  }
+  return out;
+}
+
+function lr(l, r, w) {
+  const space = Math.max(1, w - l.length - r.length);
+  return l + ' '.repeat(space) + r;
+}
+
+function uctenka(rec) {
+  const w = parseInt(cfg.sirka, 10);
+  const ESC = 0x1b, GS = 0x1d;
+  const b = [ESC, 0x40]; // init
+  if (cfg.kodovani === 'cp852') b.push(ESC, 0x74, parseInt(cfg.codepage || '18', 10));
+  const line = (s = '') => b.push(...textBytes(s), 0x0a);
+  const center = (on) => b.push(ESC, 0x61, on ? 1 : 0);
+  const bold = (on) => b.push(ESC, 0x45, on ? 1 : 0);
+  const big = (on) => b.push(GS, 0x21, on ? 0x01 : 0x00); // dvojitá výška, šířka zůstává
+  const kc = (h) => (h / 100).toFixed(2).replace('.', ',') + ' Kč'; // bez CP852 se z "č" stane "c"
+  const d = new Date(rec.vytvoreno);
+
+  center(true);
+  if (rec.test || rec.prostredi !== 'produkce') { bold(true); line('*** TESTOVACI UCTENKA ***'); bold(false); }
+  const hl = (cfg.hlavicka || '').split('\n').filter(Boolean);
+  hl.forEach((l, i) => { if (i === 0) bold(true); line(l); if (i === 0) bold(false); });
+  center(false);
+  line('-'.repeat(w));
+  line(lr('Doklad c.', rec.id, w));
+  line(lr('Datum', d.toLocaleDateString('cs-CZ') + ' ' + d.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' }), w));
+  if (rec.stornoK) line(lr('STORNO dokladu', rec.stornoK, w));
+  line('-'.repeat(w));
+  line(lr((cfg.polozka || 'Položka').slice(0, w - 14), kc(rec.halere), w));
+  line('-'.repeat(w));
+  bold(true); big(true);
+  line(lr('CELKEM', kc(rec.halere), w));
+  big(false); bold(false);
+  line();
+  line(lr('Provozovna', String(rec.idJednotky), w));
+  line(lr('Pokladna', String(rec.idPokl), w));
+  if (rec.pok) { line('POK:'); line(rec.pok); }
+  else if (rec.stav === 'overeno') line('EET: overovaci mod (neevidovano)');
+  else line('EET: bude odeslano dodatecne');
+  if (cfg.paticka) { line(); center(true); line(cfg.paticka); center(false); }
+  b.push(0x0a, 0x0a, 0x0a, 0x0a);
+  b.push(GS, 0x56, 0x42, 0x00); // ořez (pokud tiskárna umí)
+  return new Uint8Array(b);
+}
+
+const BLE_SERVICES = [
+  '000018f0-0000-1000-8000-00805f9b34fb',
+  'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+  '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+  '0000ff00-0000-1000-8000-00805f9b34fb',
+  '0000ffe0-0000-1000-8000-00805f9b34fb',
+  '0000fee7-0000-1000-8000-00805f9b34fb',
+];
+let ble = { device: null, ch: null };
+
+async function bleNajdiZapis(device) {
+  const server = device.gatt.connected ? device.gatt : await device.gatt.connect();
+  const services = await server.getPrimaryServices();
+  for (const s of services) {
+    for (const c of await s.getCharacteristics()) {
+      if (c.properties.write || c.properties.writeWithoutResponse) return c;
+    }
+  }
+  throw new Error('Tiskárna nemá zapisovatelnou charakteristiku.');
+}
+
+async function bleVybrat() {
+  if (!navigator.bluetooth) throw new Error('Tento prohlížeč neumí Bluetooth. Použijte Chrome na Androidu, nebo režim RawBT.');
+  const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BLE_SERVICES });
+  ble.device = device;
+  ble.ch = await bleNajdiZapis(device);
+  device.addEventListener('gattserverdisconnected', () => { ble.ch = null; renderStatus(); });
+  await db.set('bleName', device.name || '');
+  await log('Tiskárna připojena: ' + (device.name || device.id));
+  renderStatus();
+}
+
+/** Po otevření aplikace zkusí znovu připojit naposledy použitou tiskárnu (pokud to prohlížeč umí). */
+async function bleObnovit() {
+  if (!navigator.bluetooth?.getDevices || cfg.tisk !== 'ble') return;
+  try {
+    const devs = await navigator.bluetooth.getDevices();
+    const name = await db.get('bleName');
+    const d = devs.find((x) => x.name === name) || devs[0];
+    if (!d) return;
+    ble.device = d;
+    ble.ch = await bleNajdiZapis(d);
+    d.addEventListener('gattserverdisconnected', () => { ble.ch = null; renderStatus(); });
+  } catch (e) { /* uživatel připojí ručně */ }
+  renderStatus();
+}
+
+async function tisknout(rec) {
+  if (cfg.tisk === 'zadny') return;
+  const data = uctenka(rec);
+  if (cfg.tisk === 'rawbt') {
+    location.href = 'rawbt:base64,' + EET.b64(data);
+    return;
+  }
+  if (!ble.ch && ble.device) {
+    try { ble.ch = await bleNajdiZapis(ble.device); } catch (e) { /* níže */ }
+  }
+  if (!ble.ch) throw new Error('Tiskárna není připojená. Klepněte na „Připojit tiskárnu“ a pak u platby na „Vytisknout znovu“.');
+  const chunk = 100;
+  for (let i = 0; i < data.length; i += chunk) {
+    const part = data.slice(i, i + chunk);
+    if (ble.ch.properties.writeWithoutResponse && ble.ch.writeValueWithoutResponse) await ble.ch.writeValueWithoutResponse(part);
+    else await ble.ch.writeValue(part);
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+/* =================== UI =================== */
+function vysledek(rec, tiskChyba) {
+  const el = $('vysledek');
+  let cls, title, sub = '';
+  if (rec.stav === 'ok') {
+    cls = 'ok'; title = `✅ Zaevidováno ${fmtKc(rec.halere)}`;
+    sub = `Doklad ${rec.id}<small>POK ${rec.pok}${rec.test ? ' (TEST)' : ''}</small>`;
+  } else if (rec.stav === 'overeno') {
+    cls = 'ok'; title = `✅ Spojení v pořádku (ověřovací mód)`; sub = 'Tržba se v ověřovacím módu neeviduje.';
+  } else if (rec.stav === 'ceka') {
+    cls = 'wait'; title = `⏳ Uloženo, odešle se později`;
+    sub = `Doklad ${rec.id}, ${fmtKc(rec.halere)}. Nechte aplikaci otevřenou s internetem.`;
+  } else {
+    cls = 'err'; title = `❌ Nepodařilo se zaevidovat`; sub = `${rec.chyba}<br>Zavolejte správci.`;
+  }
+  if (tiskChyba) sub += `<br><br>🖨️ ${tiskChyba}`;
+  el.innerHTML = `<div class="result ${cls}"><b>${title}</b>${sub}</div>`;
+}
+
+const ST_IKONA = { ok: '✅', overeno: '🔹', ceka: '⏳', chyba: '❌' };
+
+async function render() {
+  const vse = (await db.all()).sort((a, b) => b.vytvoreno.localeCompare(a.vytvoreno));
+  const dnes = vse.filter((t) => isToday(t.vytvoreno));
+  const el = $('dnes');
+  if (!dnes.length) el.innerHTML = '<div class="empty">Zatím žádné platby.</div>';
+  else {
+    let sum = 0;
+    el.innerHTML = dnes.map((t) => {
+      if (t.stav !== 'overeno') sum += t.halere;
+      const time = new Date(t.vytvoreno).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
+      return `<div class="row${t.stornovano ? ' storno' : ''}" data-id="${t.id}">
+        <span class="time">${time}</span><span class="amt${t.halere < 0 ? ' neg' : ''}">${fmtKc(t.halere)}</span>
+        <span class="st">${ST_IKONA[t.stav] || '?'}</span></div>`;
+    }).join('') + `<div class="sum"><span>Celkem dnes</span><span>${fmtKc(sum)}</span></div>`;
+  }
+
+  // Bannery
+  const b = [];
+  if (!cert) b.push(['red', 'Pokladna není nastavená (chybí certifikát). Zavolejte správci.']);
+  else {
+    const dni = cert.platnostDo ? Math.floor((cert.platnostDo - Date.now()) / 864e5) : null;
+    if (dni !== null && dni < 0) b.push(['red', 'Certifikát EET vypršel! Zavolejte správci.']);
+    else if (dni !== null && dni < 30) b.push(['orange', `Certifikát EET vyprší za ${dni} dní – řekněte správci.`]);
+  }
+  const ceka = vse.filter((t) => t.stav === 'ceka');
+  const chyby = vse.filter((t) => t.stav === 'chyba');
+  const nejstarsi = ceka.reduce((m, t) => Math.min(m, Date.parse(t.vytvoreno)), Infinity);
+  if (ceka.length && Date.now() - nejstarsi > 24 * 3600e3) b.push(['red', `${ceka.length} plateb se přes 24 hodin nepodařilo odeslat (limit je 48 h). Zavolejte správci!`]);
+  if (chyby.length) b.push(['red', `${chyby.length} plateb skončilo chybou. Zavolejte správci.`]);
+  if (cfg.overeni) b.push(['orange', 'Zapnutý ověřovací mód – platby se neevidují.']);
+  $('banners').innerHTML = b.map(([c, t]) => `<div class="banner ${c}">${t}</div>`).join('');
+
+  const fr = $('stFronta');
+  fr.hidden = !ceka.length;
+  fr.textContent = `⏳ Čeká na odeslání: ${ceka.length}`;
+
+  const badge = $('envBadge');
+  badge.textContent = cfg.prostredi === 'produkce' ? 'OSTRÁ' : 'TEST';
+  badge.className = 'badge ' + (cfg.prostredi === 'produkce' ? 'ostra' : 'test');
+  renderStatus();
+}
+
+function renderStatus() {
+  const st = $('stTiskarna');
+  const btn = $('btnPripojit');
+  if (cfg.tisk === 'zadny') { st.textContent = '🖨️ tisk vypnutý'; btn.hidden = true; }
+  else if (cfg.tisk === 'rawbt') { st.textContent = '🖨️ RawBT'; btn.hidden = true; }
+  else if (ble.ch) { st.textContent = '🖨️ připojeno'; btn.hidden = true; }
+  else { st.textContent = '🖨️ nepřipojeno'; btn.hidden = false; }
+}
+
+function dialog(title, bodyHtml, buttons) {
+  const d = $('dlg');
+  $('dlgTitle').textContent = title;
+  $('dlgBody').innerHTML = bodyHtml;
+  const bt = $('dlgBtns');
+  bt.innerHTML = '';
+  for (const [label, cls, fn] of buttons) {
+    const x = document.createElement('button');
+    x.textContent = label;
+    if (cls) x.className = cls;
+    x.onclick = async () => { d.close(); if (fn) await fn(); };
+    bt.appendChild(x);
+  }
+  d.showModal();
+}
+
+async function detail(id) {
+  const t = (await db.all()).find((x) => x.id === id);
+  if (!t) return;
+  const info = `<p>${fmtKc(t.halere)} · ${new Date(t.vytvoreno).toLocaleString('cs-CZ')}</p>
+    <p class="mono">${t.pok ? 'POK ' + t.pok : (t.chyba || 'Čeká na odeslání')}</p>
+    ${t.stornovano ? '<p><b>Stornováno dokladem ' + t.stornovano + '</b></p>' : ''}`;
+  const btns = [['🖨️ Vytisknout znovu', 'go', async () => {
+    try { await tisknout(t); } catch (e) { alert(e.message); }
+  }]];
+  if (!t.stornovano && !t.stornoK && t.halere > 0 && t.stav !== 'overeno') {
+    btns.push(['Storno této platby', 'danger', () => storno(t)]);
+  }
+  btns.push(['Zavřít', '', null]);
+  dialog(`Doklad ${t.id}`, info, btns);
+}
+
+function storno(orig) {
+  dialog('Opravdu stornovat?', `<p>Zaeviduje se záporná platba <b>${fmtKc(-orig.halere)}</b> k dokladu ${orig.id}.</p>`, [
+    ['Ano, stornovat', 'danger', async () => {
+      const rec = await evidovat(-orig.halere, { stornoK: orig.id });
+      orig.stornovano = rec.id;
+      await db.put(orig);
+      let tc = null;
+      try { await tisknout(rec); } catch (e) { tc = e.message; }
+      vysledek(rec, tc);
+      render();
+    }],
+    ['Ne', '', null],
+  ]);
+}
+
+/* =================== Události =================== */
+$('btnEvidovat').onclick = async () => {
+  const halere = parseKc($('castka').value);
+  if (!cert) { alert('Pokladna není nastavená – chybí certifikát.'); return; }
+  if (!cfg.jednotka) { alert('Chybí číslo evidenční jednotky v nastavení.'); return; }
+  if (halere === null || halere <= 0) { alert('Zadejte částku, např. 1500 nebo 1500,50'); return; }
+  const btn = $('btnEvidovat');
+  btn.disabled = true;
+  btn.textContent = 'Odesílám…';
+  try {
+    const rec = await evidovat(halere);
+    $('castka').value = '';
+    let tc = null;
+    if (rec.stav !== 'chyba') {
+      try { await tisknout(rec); } catch (e) { tc = e.message; }
+    }
+    vysledek(rec, tc);
+  } catch (e) {
+    $('vysledek').innerHTML = `<div class="result err"><b>❌ Chyba</b>${e.message}</div>`;
+    await log('Chyba: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Zaevidovat a vytisknout';
+    render();
+  }
+};
+$('castka').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnEvidovat').click(); });
+$('dnes').onclick = (e) => { const r = e.target.closest('.row'); if (r) detail(r.dataset.id); };
+$('btnPripojit').onclick = async () => { try { await bleVybrat(); } catch (e) { if (e.name !== 'NotFoundError') alert(e.message); } };
+
+$('btnAdmin').onclick = () => {
+  dialog('Nastavení', '<p>Nastavení je pro správce. Pokračovat?</p>', [
+    ['Ano', 'go', otevritNastaveni], ['Ne', '', null],
+  ]);
+};
+$('btnZpet').onclick = () => { document.body.classList.remove('admin'); render(); };
+
+const CFG_FIELDS = { cfgProstredi: 'prostredi', cfgJednotka: 'jednotka', cfgPokladna: 'pokladna', cfgHlavicka: 'hlavicka',
+  cfgPolozka: 'polozka', cfgPaticka: 'paticka', cfgTisk: 'tisk', cfgSirka: 'sirka', cfgKodovani: 'kodovani', cfgCodepage: 'codepage' };
+
+async function otevritNastaveni() {
+  for (const [id, k] of Object.entries(CFG_FIELDS)) $(id).value = cfg[k];
+  $('cfgOvereni').checked = !!cfg.overeni;
+  renderCert();
+  $('log').innerHTML = ((await db.get('log')) || []).map((l) => `<div>${l.replace(/</g, '&lt;')}</div>`).join('');
+  $('verze').textContent = 'Verze ' + VERZE;
+  document.body.classList.add('admin');
+}
+
+function renderCert() {
+  $('certInfo').innerHTML = cert
+    ? `EIČ: <b>${cert.eic}</b><br>Platí do: <b>${cert.platnostDo ? cert.platnostDo.toLocaleDateString('cs-CZ') : '?'}</b>`
+    : 'Není nahraný.';
+}
+
+async function ulozitCfg() {
+  const n = { ...cfg };
+  for (const [id, k] of Object.entries(CFG_FIELDS)) n[k] = $(id).value.trim();
+  n.overeni = $('cfgOvereni').checked;
+  if (n.jednotka && !EET.RE.idJednotky.test(n.jednotka)) { alert('Neplatné číslo evidenční jednotky.'); return; }
+  if (!EET.RE.s20.test(n.pokladna)) { alert('Neplatné označení pokladny.'); return; }
+  if (n.prostredi === 'produkce' && cfg.prostredi !== 'produkce' &&
+      !confirm('Přepnout na OSTROU evidenci? Od teď se platby skutečně evidují u finanční správy.')) {
+    $('cfgProstredi').value = cfg.prostredi; return;
+  }
+  cfg = n;
+  await db.set('cfg', cfg);
+  renderStatus();
+}
+for (const id of [...Object.keys(CFG_FIELDS), 'cfgOvereni']) $(id).addEventListener('change', ulozitCfg);
+
+$('pemFile').onchange = async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try {
+    const c = await EET.importPem(await f.text());
+    await db.set('cert', c);
+    cert = c;
+    renderCert();
+    await log('Nahrán certifikát ' + c.eic);
+    alert('Certifikát nahrán: ' + c.eic + '\nTeď soubor .pem z telefonu smažte.');
+  } catch (err) { alert(err.message); }
+  e.target.value = '';
+};
+
+$('btnVybratTiskarnu').onclick = async () => { try { await bleVybrat(); alert('Tiskárna připojena.'); } catch (e) { if (e.name !== 'NotFoundError') alert(e.message); } };
+$('btnTestTisk').onclick = async () => {
+  try {
+    await tisknout({ id: 'TEST', halere: 12345, vytvoreno: new Date().toISOString(), idJednotky: cfg.jednotka || '-',
+      idPokl: cfg.pokladna, stav: 'overeno', prostredi: 'playground', test: true });
+  } catch (e) { alert(e.message); }
+};
+$('btnOdeslatVse').onclick = async () => { await odeslatFrontu(true); alert('Hotovo – výsledek je v protokolu.'); otevritNastaveni(); };
+$('btnExport').onclick = async () => {
+  const vse = (await db.all()).sort((a, b) => a.vytvoreno.localeCompare(b.vytvoreno));
+  const rows = [['doklad', 'datum_trzby', 'castka', 'stav', 'pok', 'prostredi', 'storno_k', 'stornovano_dokladem', 'chyba']];
+  for (const t of vse) rows.push([t.id, t.datTrzby, (t.halere / 100).toFixed(2).replace('.', ','), t.stav, t.pok || '', t.prostredi, t.stornoK || '', t.stornovano || '', t.chyba || '']);
+  const csv = '﻿' + rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = `pokladna-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+};
+
+/* =================== Start =================== */
+(async function start() {
+  cfg = { ...DEFAULTS, ...((await db.get('cfg')) || {}) };
+  cert = (await db.get('cert')) || null;
+  if (navigator.storage?.persist) navigator.storage.persist();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+  await render();
+  bleObnovit();
+  odeslatFrontu();
+  setInterval(() => odeslatFrontu(), 60e3);
+  addEventListener('online', () => odeslatFrontu());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { odeslatFrontu(); render(); } });
+})();
+</script>
+</body>
+</html>

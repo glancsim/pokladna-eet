@@ -1,0 +1,7 @@
+# Certifikáty a klíče NIKDY do gitu
+*.pem
+*.p12
+*.pfx
+*.key
+test/last-envelope.xml
+.claude/
