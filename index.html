@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#14532d">
+<meta name="theme-color" content="#b71c1c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <title>Pokladna</title>
 <style>
   :root {
     --bg: #f4f4f0; --card: #fff; --text: #1a1a1a; --muted: #666;
-    --green: #15803d; --green-bg: #dcfce7; --orange: #c2410c; --orange-bg: #ffedd5;
+    --brand: #c62828; --green: #15803d; --green-bg: #dcfce7; --orange: #c2410c; --orange-bg: #ffedd5;
     --red: #b91c1c; --red-bg: #fee2e2; --border: #ddd; --radius: 14px;
   }
   * { box-sizing: border-box; }
@@ -30,18 +30,18 @@
     box-shadow: 0 1px 3px rgba(0,0,0,.08); }
   .status { display: flex; gap: 8px; flex-wrap: wrap; font-size: 15px; color: var(--muted); margin-bottom: 10px; }
   .status span { background: var(--card); border-radius: 99px; padding: 4px 10px; }
-  .status button { font-size: 15px; padding: 4px 12px; border-radius: 99px; border: 1px solid var(--green);
-    background: var(--card); color: var(--green); font-weight: 600; }
+  .status button { font-size: 15px; padding: 4px 12px; border-radius: 99px; border: 1px solid var(--brand);
+    background: var(--card); color: var(--brand); font-weight: 600; }
   label.big { display: block; font-size: 16px; color: var(--muted); margin-bottom: 6px; }
-  .amount { display: flex; align-items: baseline; gap: 8px; border-bottom: 3px solid var(--green); }
+  .amount { display: flex; align-items: baseline; gap: 8px; border-bottom: 3px solid var(--brand); }
   .amount input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 44px;
     font-weight: 700; padding: 4px 0; text-align: right; color: var(--text); }
   .amount span { font-size: 28px; font-weight: 600; color: var(--muted); }
   button.primary { width: 100%; margin-top: 16px; padding: 18px; font-size: 21px; font-weight: 700;
-    color: #fff; background: var(--green); border: 0; border-radius: var(--radius); cursor: pointer; }
+    color: #fff; background: var(--brand); border: 0; border-radius: var(--radius); cursor: pointer; }
   button.primary:disabled { opacity: .5; }
-  button.secondary { width: 100%; padding: 15px; font-size: 18px; font-weight: 700; color: var(--green);
-    background: var(--card); border: 2px solid var(--green); border-radius: var(--radius); cursor: pointer; }
+  button.secondary { width: 100%; padding: 15px; font-size: 18px; font-weight: 700; color: var(--brand);
+    background: var(--card); border: 2px solid var(--brand); border-radius: var(--radius); cursor: pointer; }
   button.secondary:disabled { opacity: .4; cursor: default; }
   button.link { display: block; margin: 14px auto 0; background: none; border: 0; color: var(--muted);
     font-size: 15px; text-decoration: underline; cursor: pointer; }
@@ -72,7 +72,7 @@
   dialog .btns { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
   dialog .btns button { padding: 14px; font-size: 18px; border-radius: 12px; border: 1px solid var(--border); background: #fafafa; }
   dialog .btns button.danger { background: var(--red); color: #fff; border: 0; }
-  dialog .btns button.go { background: var(--green); color: #fff; border: 0; }
+  dialog .btns button.go { background: var(--brand); color: #fff; border: 0; }
   /* Nastavení */
   #nastaveni { display: none; }
   body.admin #nastaveni { display: block; }
@@ -83,7 +83,7 @@
   .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
   .tabs button { flex: 1; padding: 10px 0; font-size: 16px; font-weight: 600; border-radius: 10px;
     border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; }
-  .tabs button.on { background: var(--green); color: #fff; border-color: var(--green); }
+  .tabs button.on { background: var(--brand); color: #fff; border-color: var(--brand); }
   .obdobi { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
   .obdobi button { font-size: 26px; width: 48px; height: 44px; border-radius: 10px; border: 1px solid var(--border);
     background: var(--card); cursor: pointer; }
@@ -94,7 +94,7 @@
   .stat small { display: block; color: var(--muted); font-size: 14px; }
   .stat b { font-size: 22px; }
   .stat.wide { grid-column: 1 / -1; }
-  .stat.wide b { font-size: 30px; color: var(--green); }
+  .stat.wide b { font-size: 30px; color: var(--brand); }
   .row .time.dl { width: 86px; }
   .field { margin-bottom: 14px; }
   .field label { display: block; font-size: 14px; color: var(--muted); margin-bottom: 4px; }
@@ -271,7 +271,7 @@
 <script src="eet.js"></script>
 <script>
 'use strict';
-const VERZE = '0.3.0 (prototyp – přehled tržeb)';
+const VERZE = '0.3.1 (prototyp – červená)';
 
 /* =================== Úložiště (IndexedDB) =================== */
 const db = {
