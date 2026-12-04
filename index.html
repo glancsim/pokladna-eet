@@ -77,6 +77,25 @@
   #nastaveni { display: none; }
   body.admin #nastaveni { display: block; }
   body.admin #hlavni { display: none; }
+  #prehled { display: none; }
+  body.prehled #prehled { display: block; }
+  body.prehled #hlavni { display: none; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .tabs button { flex: 1; padding: 10px 0; font-size: 16px; font-weight: 600; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; }
+  .tabs button.on { background: var(--green); color: #fff; border-color: var(--green); }
+  .obdobi { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .obdobi button { font-size: 26px; width: 48px; height: 44px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--card); cursor: pointer; }
+  .obdobi button:disabled { opacity: .3; }
+  .obdobi b { font-size: 18px; text-align: center; flex: 1; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .stat { background: var(--card); border-radius: var(--radius); padding: 12px 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .stat small { display: block; color: var(--muted); font-size: 14px; }
+  .stat b { font-size: 22px; }
+  .stat.wide { grid-column: 1 / -1; }
+  .stat.wide b { font-size: 30px; color: var(--green); }
+  .row .time.dl { width: 86px; }
   .field { margin-bottom: 14px; }
   .field label { display: block; font-size: 14px; color: var(--muted); margin-bottom: 4px; }
   .field input, .field select, .field textarea { width: 100%; font-size: 17px; padding: 10px; border: 1px solid var(--border);
@@ -120,6 +139,7 @@
   <h2 id="denTitulek">Dnešní platby</h2>
   <section class="card list" id="dnes"></section>
   <button class="secondary" id="btnUzavrit">Uzavřít den</button>
+  <button class="secondary" id="btnPrehled" style="margin-top:10px">📊 Přehled tržeb</button>
   <button class="link" id="btnUzaverky">Uzávěrky a CSV soubory</button>
 </main>
 
@@ -221,6 +241,26 @@
   </div>
 </section>
 
+<!-- ================= PŘEHLED TRŽEB ================= -->
+<section id="prehled">
+  <header>
+    <h1>Přehled tržeb</h1>
+    <button class="iconbtn" id="btnPrehledZpet" aria-label="Zpět">✖️</button>
+  </header>
+  <div class="tabs" id="prTabs">
+    <button data-o="den">Den</button><button data-o="tyden">Týden</button>
+    <button data-o="mesic">Měsíc</button><button data-o="rok">Rok</button>
+  </div>
+  <div class="obdobi">
+    <button id="prZpet" aria-label="Předchozí">‹</button>
+    <b id="prNazev"></b>
+    <button id="prDal" aria-label="Další">›</button>
+  </div>
+  <div class="stats" id="prStats"></div>
+  <h2 id="prSeznamTitulek">Účtenky</h2>
+  <section class="card list" id="prSeznam"></section>
+</section>
+
 <!-- Dialog akcí nad platbou -->
 <dialog id="dlg">
   <h3 id="dlgTitle"></h3>
@@ -231,7 +271,7 @@
 <script src="eet.js"></script>
 <script>
 'use strict';
-const VERZE = '0.2.1 (prototyp – tisk přes RawBT)';
+const VERZE = '0.3.0 (prototyp – přehled tržeb)';
 
 /* =================== Úložiště (IndexedDB) =================== */
 const db = {
@@ -586,6 +626,7 @@ async function render() {
   badge.textContent = cfg.prostredi === 'produkce' ? 'OSTRÁ' : 'TEST';
   badge.className = 'badge ' + (cfg.prostredi === 'produkce' ? 'ostra' : 'test');
   renderStatus();
+  if (document.body.classList.contains('prehled')) renderPrehled();
 }
 
 function renderStatus() {
@@ -680,6 +721,80 @@ $('btnAdmin').onclick = () => {
   ]);
 };
 $('btnZpet').onclick = () => { document.body.classList.remove('admin'); render(); };
+
+/* =================== Přehled tržeb =================== */
+const pr = { obdobi: 'den', posun: 0 };
+const MESICE = ['leden', 'únor', 'březen', 'duben', 'květen', 'červen', 'červenec', 'srpen', 'září', 'říjen', 'listopad', 'prosinec'];
+
+/** Vrátí { od, do, nazev } pro zvolené období posunuté o n kroků do minulosti (n <= 0). */
+function rozsah(obdobi, n) {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  let od, doo, nazev;
+  const fd = (x) => x.toLocaleDateString('cs-CZ');
+  if (obdobi === 'den') {
+    od = new Date(d); od.setDate(od.getDate() + n);
+    doo = new Date(od); doo.setDate(doo.getDate() + 1);
+    nazev = n === 0 ? 'Dnes, ' + fd(od) : n === -1 ? 'Včera, ' + fd(od) : od.toLocaleDateString('cs-CZ', { weekday: 'long' }) + ' ' + fd(od);
+  } else if (obdobi === 'tyden') {
+    od = new Date(d); od.setDate(od.getDate() - ((od.getDay() + 6) % 7) + 7 * n); // pondělí
+    doo = new Date(od); doo.setDate(doo.getDate() + 7);
+    const ne = new Date(doo); ne.setDate(ne.getDate() - 1);
+    nazev = (n === 0 ? 'Tento týden: ' : '') + fd(od) + ' – ' + fd(ne);
+  } else if (obdobi === 'mesic') {
+    od = new Date(d.getFullYear(), d.getMonth() + n, 1);
+    doo = new Date(od.getFullYear(), od.getMonth() + 1, 1);
+    nazev = MESICE[od.getMonth()] + ' ' + od.getFullYear();
+  } else {
+    od = new Date(d.getFullYear() + n, 0, 1);
+    doo = new Date(od.getFullYear() + 1, 0, 1);
+    nazev = 'Rok ' + od.getFullYear();
+  }
+  return { od, doo, nazev };
+}
+
+async function renderPrehled() {
+  for (const b of $('prTabs').children) b.classList.toggle('on', b.dataset.o === pr.obdobi);
+  const { od, doo, nazev } = rozsah(pr.obdobi, pr.posun);
+  $('prNazev').textContent = nazev;
+  $('prDal').disabled = pr.posun >= 0;
+  // Jen platby z aktuálního prostředí (testovací se nemíchají s ostrými) a bez ověřovacího módu.
+  const platby = (await db.all())
+    .filter((t) => t.prostredi === cfg.prostredi && t.stav !== 'overeno')
+    .filter((t) => { const x = new Date(t.vytvoreno); return x >= od && x < doo; })
+    .sort((a, b) => b.vytvoreno.localeCompare(a.vytvoreno));
+  const uctenky = platby.filter((t) => t.halere > 0);
+  const storna = platby.filter((t) => t.halere < 0);
+  const soucet = platby.reduce((s, t) => s + t.halere, 0);
+  const neodeslano = platby.filter((t) => t.stav === 'ceka' || t.stav === 'chyba').length;
+  const prumer = uctenky.length ? Math.round(uctenky.reduce((s, t) => s + t.halere, 0) / uctenky.length) : 0;
+  $('prStats').innerHTML = `
+    <div class="stat wide"><small>Celkem tržby${cfg.prostredi !== 'produkce' ? ' (TEST)' : ''}</small><b>${fmtKc(soucet)}</b></div>
+    <div class="stat"><small>Počet účtenek</small><b>${uctenky.length}</b></div>
+    <div class="stat"><small>Průměrná účtenka</small><b>${fmtKc(prumer)}</b></div>
+    <div class="stat"><small>Storna</small><b>${storna.length}</b>${storna.length ? '<small>' + fmtKc(storna.reduce((s, t) => s + t.halere, 0)) + '</small>' : ''}</div>
+    <div class="stat"><small>Neodesláno do EET</small><b style="color:${neodeslano ? 'var(--red)' : 'inherit'}">${neodeslano}</b></div>`;
+  $('prSeznamTitulek').textContent = `Účtenky (${platby.length})`;
+  const kratky = pr.obdobi === 'den';
+  $('prSeznam').innerHTML = platby.length
+    ? platby.slice(0, 500).map((t) => {
+        const x = new Date(t.vytvoreno);
+        const kdy = kratky
+          ? x.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })
+          : x.toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric' }) + ' ' + x.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
+        return `<div class="row${t.stornovano ? ' storno' : ''}" data-id="${t.id}">
+          <span class="time${kratky ? '' : ' dl'}">${kdy}</span><span class="amt${t.halere < 0 ? ' neg' : ''}">${fmtKc(t.halere)}</span>
+          <span class="st">${ST_IKONA[t.stav] || '?'}</span></div>`;
+      }).join('') + (platby.length > 500 ? '<div class="empty">… zobrazeno prvních 500</div>' : '')
+    : '<div class="empty">V tomto období žádné účtenky.</div>';
+}
+
+$('btnPrehled').onclick = async () => { pr.posun = 0; await renderPrehled(); document.body.classList.add('prehled'); scrollTo(0, 0); };
+$('btnPrehledZpet').onclick = () => { document.body.classList.remove('prehled'); render(); };
+$('prTabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; pr.obdobi = b.dataset.o; pr.posun = 0; renderPrehled(); };
+$('prZpet').onclick = () => { pr.posun--; renderPrehled(); };
+$('prDal').onclick = () => { if (pr.posun < 0) { pr.posun++; renderPrehled(); } };
+$('prSeznam').onclick = (e) => { const r = e.target.closest('.row'); if (r) detail(r.dataset.id); };
 
 const CFG_FIELDS = { cfgProstredi: 'prostredi', cfgJednotka: 'jednotka', cfgPokladna: 'pokladna', cfgHlavicka: 'hlavicka',
   cfgPolozka: 'polozka', cfgPaticka: 'paticka', cfgTisk: 'tisk', cfgSirka: 'sirka', cfgKodovani: 'kodovani', cfgCodepage: 'codepage' };

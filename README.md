@@ -37,6 +37,13 @@ finanční správě (rozhraní EET je na volání z prohlížeče připravené, 
   až po uzávěrce, už mají POK.
 - CSV je ve formátu pro Excel (středník, UTF-8).
 
+### Přehled tržeb
+Tlačítko **📊 Přehled tržeb** na hlavní obrazovce: přepínání Den / Týden / Měsíc / Rok a šipkami
+dozadu v čase. Ukazuje celkovou tržbu, počet účtenek, průměrnou účtenku, storna a počet
+neodeslaných plateb. Pod tím je seznam účtenek v období. Klepnutím na účtenku jde vytisknout
+znovu. Počítají se jen platby z aktuálně zvoleného prostředí, takže testovací platby se
+nemíchají s ostrými.
+
 Bannery na hlavní obrazovce upozorní, když: chybí certifikát, certifikát brzy vyprší (30 dní),
 něco se nedaří odeslat přes 24 h, nebo platba skončila chybou.
 
