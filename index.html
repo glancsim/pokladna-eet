@@ -275,7 +275,7 @@
 <script src="playground-cert.js"></script>
 <script>
 'use strict';
-const VERZE = '0.4.0 (prototyp – vestavěný testovací certifikát)';
+const VERZE = '0.4.1 (prototyp – zrušení ověřovací platby)';
 
 /* =================== Úložiště (IndexedDB) =================== */
 const db = {
@@ -699,14 +699,27 @@ async function detail(id) {
   if (!t) return;
   const info = `<p>${fmtKc(t.halere)} · ${new Date(t.vytvoreno).toLocaleString('cs-CZ')}</p>
     <p class="mono">${t.pok ? 'POK ' + t.pok : (t.chyba || 'Čeká na odeslání')}</p>
-    ${t.stornovano ? '<p><b>Stornováno dokladem ' + t.stornovano + '</b></p>' : ''}`;
+    ${t.stornovano ? '<p><b>Stornováno dokladem ' + t.stornovano + '</b></p>' : ''}
+    ${t.overeni ? '<p>🔹 Ověřovací platba – u finanční správy se neeviduje.</p>' : ''}`;
+  // Smazat jde jen to, co se nikdy neeviduje: ověřovací platby a platby z Playgroundu,
+  // a to jen dokud nejsou odeslané. Ostré platby smazat nejde (zákonná evidence).
+  const lzeZrusit = (t.overeni || t.prostredi !== 'produkce') && (t.stav === 'ceka' || t.stav === 'chyba');
   const btns = [];
   if (t.stav === 'ceka') btns.push(['📤 Zkusit odeslat znovu', 'go', () => odeslatRucne([t.id])]);
   btns.push(['🖨️ Vytisknout znovu', t.stav === 'ceka' ? '' : 'go', async () => {
     try { await tisknout(t); } catch (e) { alert(e.message); }
   }]);
-  if (!t.stornovano && !t.stornoK && t.halere > 0 && t.stav !== 'overeno') {
+  if (!t.stornovano && !t.stornoK && t.halere > 0 && t.stav !== 'overeno' && !t.overeni) {
     btns.push(['Storno této platby', 'danger', () => storno(t)]);
+  }
+  if (lzeZrusit) {
+    btns.push([t.overeni ? '🗑️ Zrušit ověřovací platbu' : '🗑️ Zrušit testovací platbu', 'danger', async () => {
+      if (!confirm('Platbu zrušit? Neodešle se a zmizí z pokladny. Nic se tím neeviduje ani neruší u finanční správy.')) return;
+      await db.tx('trzby', 'readwrite', (s) => { s.delete(t.id); });
+      await log(`Zrušena ${t.overeni ? 'ověřovací' : 'testovací'} platba ${t.id} (${fmtKc(t.halere)})`);
+      vysledekHtml('ok', '🗑️ Platba zrušena', `Doklad ${t.id} se nebude odesílat.`);
+      render();
+    }]);
   }
   btns.push(['Zavřít', '', null]);
   dialog(`Doklad ${t.id}`, info, btns);
